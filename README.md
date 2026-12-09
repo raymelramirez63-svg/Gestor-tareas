@@ -1,6 +1,6 @@
 # Gestor de tareas
 
-Aplicación de escritorio para registrar, buscar, editar y eliminar tareas. Cada tarea tiene título obligatorio, descripción, prioridad, fecha límite opcional y estado. Los datos se guardan localmente en SQLite.
+Aplicación de escritorio para registrar, buscar, editar y eliminar tareas. Cada tarea tiene título y fecha límite obligatorios, descripción opcional, prioridad y estado. Los datos se guardan localmente en SQLite.
 
 ## Requisitos
 
@@ -15,7 +15,11 @@ Abre una terminal en esta carpeta y ejecuta:
 py app.py
 ```
 
-Si `py` no está disponible, prueba `python app.py`. La base de datos `tareas.db` se crea junto a `app.py` al iniciar. Para editar o cambiar el estado de una tarea, selecciónala, cambia los datos y pulsa **Guardar tarea**. La fecha es opcional; si se usa, debe escribirse como `AAAA-MM-DD`.
+Si `py` no está disponible, prueba `python app.py`. La base de datos `tareas.db` se crea junto a `app.py` al iniciar. Para editar o cambiar el estado de una tarea, selecciónala, cambia los datos y pulsa **Guardar tarea**. Introduce la fecha como `AAAA-MM-DD`. Las tareas antiguas sin fecha siguen visibles y requieren una fecha al editarse.
+
+Para indicar quién se ocupa de una tarea, pulsa **Asignar encargado**, escribe el nombre y pulsa **Guardar tarea**. Puedes cambiarlo o dejarlo vacío.
+
+Selecciona una tarea y pulsa **Ver descripción**, o haz doble clic en su fila, para leer la descripción completa. Activa **Solo vencidas** para ver las tareas pendientes o en progreso con fecha anterior a hoy. Puedes combinarlo con la búsqueda.
 
 ## Pruebas automatizadas
 
