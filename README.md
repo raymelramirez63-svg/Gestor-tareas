@@ -19,6 +19,10 @@ Si `py` no está disponible, prueba `python app.py`. La base de datos `tareas.db
 
 Para indicar quién se ocupa de una tarea, pulsa **Asignar encargado**, escribe el nombre y pulsa **Guardar tarea**. Puedes cambiarlo o dejarlo vacío.
 
+En **Proyectos**, escribe un nombre y pulsa **Crear proyecto**. En **Tareas**, puedes elegir ese proyecto o dejar **Sin proyecto**. Para cambiar o quitar la asignación, selecciona la tarea y guarda la nueva opción. La lista y el detalle muestran el proyecto guardado.
+
+**Buscar** encuentra coincidencias por título, descripción o encargado. Para completar una tarea, selecciónala, cambia **Estado** a **Completada** y pulsa **Guardar tarea**.
+
 Selecciona una tarea y pulsa **Ver descripción**, o haz doble clic en su fila, para leer la descripción completa. Activa **Solo vencidas** para ver las tareas pendientes o en progreso con fecha anterior a hoy. Puedes combinarlo con la búsqueda.
 
 ## Pruebas automatizadas

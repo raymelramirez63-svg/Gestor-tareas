@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -42,6 +43,42 @@ class PruebasGestor(unittest.TestCase):
         self.assertEqual(self.gestor.listar()[0][-1], "Luis")
         self.gestor.guardar(*datos, tarea, encargado="")
         self.assertEqual(self.gestor.listar()[0][-1], "")
+
+    def test_buscar_por_encargado_y_filtrar_vencidas(self):
+        pendiente = self.gestor.guardar("Informe", "", "Alta", "2000-01-01", "Pendiente", encargado="Ángela_")
+        completada = self.gestor.guardar("Revisión", "", "Baja", "2000-01-01", "Completada", encargado="Ángela_")
+        self.gestor.guardar("Entrega", "", "Alta", "2000-01-01", "Pendiente", encargado="Ángela")
+        self.assertEqual([fila[0] for fila in self.gestor.listar(" ÁNGELA_ ")], [completada, pendiente])
+        self.assertEqual([fila[0] for fila in self.gestor.listar("ángela_", True)], [pendiente])
+
+    def test_proyectos_y_migracion_de_tareas(self):
+        self.gestor.cerrar()
+        ruta_antigua = str(Path(self.directorio.name) / "anterior.db")
+        anterior = sqlite3.connect(ruta_antigua)
+        with anterior:
+            anterior.execute("""CREATE TABLE tareas (id INTEGER PRIMARY KEY, titulo TEXT, descripcion TEXT,
+                               prioridad TEXT, fecha_limite TEXT, estado TEXT, encargado TEXT)""")
+            anterior.execute("INSERT INTO tareas VALUES (7, 'Entrega', '', 'Alta', '2026-12-10', 'Pendiente', 'Ana')")
+        anterior.close()
+        self.gestor = GestorTareas(ruta_antigua)
+        self.assertEqual(self.gestor.listar(incluir_proyecto=True)[0][-2:], ("Ana", None))
+        proyecto = self.gestor.crear_proyecto("  Álgebra  ")
+        self.assertEqual(self.gestor.listar_proyectos(), [(proyecto, "Álgebra")])
+        with self.assertRaisesRegex(ValueError, "Ya existe"):
+            self.gestor.crear_proyecto("ÁLGEBRA")
+        with self.assertRaisesRegex(ValueError, "nombre"):
+            self.gestor.crear_proyecto(" ")
+        datos = ("Entrega revisada", "", "Alta", "2026-12-10", "Completada")
+        self.gestor.guardar(*datos, 7, proyecto_id=proyecto)
+        self.gestor.guardar(*datos, 7)
+        with self.assertRaisesRegex(ValueError, "no existe"):
+            self.gestor.guardar(*datos, 7, proyecto_id=proyecto + 1)
+        self.gestor.cerrar()
+        self.gestor = GestorTareas(ruta_antigua)
+        self.assertEqual(self.gestor.listar_proyectos(), [(proyecto, "Álgebra")])
+        self.assertEqual(self.gestor.listar(incluir_proyecto=True), [(7, *datos, "Ana", proyecto)])
+        self.gestor.guardar(*datos, 7, proyecto_id=None)
+        self.assertIsNone(self.gestor.listar(incluir_proyecto=True)[0][-1])
 
     def test_eliminar(self):
         id_ = self.gestor.guardar("Temporal", "", "Baja", "2026-12-10", "Pendiente")

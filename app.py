@@ -12,13 +12,14 @@ class Aplicacion(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Gestor de tareas")
-        self.geometry("1050x620")
-        self.minsize(850, 500)
+        self.geometry("1120x660")
+        self.minsize(930, 540)
         self.gestor = GestorTareas(str(Path(__file__).with_name("tareas.db")))
         self.seleccion = None
         self.encargado = tk.StringVar()
         self.protocol("WM_DELETE_WINDOW", self.salir)
         self.construir()
+        self.actualizar_proyectos()
         self.actualizar()
 
     def construir(self):
@@ -26,13 +27,18 @@ class Aplicacion(tk.Tk):
         marco.pack(fill="both", expand=True)
         ttk.Label(marco, text="Gestor de tareas", font=("Arial", 20, "bold")).pack(anchor="w")
         ttk.Label(marco, text="Organiza tus pendientes y sigue su progreso.").pack(anchor="w", pady=(0, 12))
-        cuerpo = ttk.Frame(marco)
-        cuerpo.pack(fill="both", expand=True)
-        formulario = ttk.LabelFrame(cuerpo, text="Datos de la tarea", padding=12)
+        pestanas = ttk.Notebook(marco)
+        pestanas.pack(fill="both", expand=True)
+        cuerpo = ttk.Frame(pestanas, padding=8)
+        pestanas.add(cuerpo, text="Tareas")
+        proyectos = ttk.Frame(pestanas, padding=16)
+        pestanas.add(proyectos, text="Proyectos")
+        self.construir_proyectos(proyectos)
+        formulario = ttk.LabelFrame(cuerpo, text="Datos de la tarea", padding=8)
         formulario.pack(side="left", fill="y", padx=(0, 12))
         self.campos = {}
         for clave, etiqueta in (("titulo", "Título *"), ("descripcion", "Descripción"), ("prioridad", "Prioridad"), ("fecha", "Fecha límite * (AAAA-MM-DD)"), ("estado", "Estado")):
-            ttk.Label(formulario, text=etiqueta).pack(anchor="w", pady=(8, 2))
+            ttk.Label(formulario, text=etiqueta).pack(anchor="w", pady=(5, 2))
             if clave in ("prioridad", "estado"):
                 valores = PRIORIDADES if clave == "prioridad" else ESTADOS
                 control = ttk.Combobox(formulario, values=valores, state="readonly", width=29)
@@ -50,32 +56,79 @@ class Aplicacion(tk.Tk):
         fila_encargado.pack(fill="x", pady=(8, 0))
         ttk.Button(fila_encargado, text="Asignar encargado", command=self.asignar_encargado).pack(side="left")
         ttk.Entry(fila_encargado, textvariable=self.encargado, state="readonly", width=15).pack(side="left", fill="x", expand=True)
-        ttk.Button(formulario, text="Guardar tarea", command=self.guardar).pack(fill="x", pady=(18, 4))
-        ttk.Button(formulario, text="Nueva / limpiar", command=self.limpiar).pack(fill="x", pady=4)
-        ttk.Button(formulario, text="Eliminar seleccionada", command=self.eliminar).pack(fill="x", pady=4)
-        ttk.Button(formulario, text="Ver descripción", command=self.ver_detalle).pack(fill="x", pady=4)
+        ttk.Label(formulario, text="Proyecto (opcional)").pack(anchor="w", pady=(5, 2))
+        self.proyecto = ttk.Combobox(formulario, state="readonly", width=29)
+        self.proyecto.pack(fill="x")
+        ttk.Button(formulario, text="Guardar tarea", command=self.guardar).pack(fill="x", pady=(10, 2))
+        ttk.Button(formulario, text="Nueva / limpiar", command=self.limpiar).pack(fill="x", pady=2)
+        ttk.Button(formulario, text="Eliminar seleccionada", command=self.eliminar).pack(fill="x", pady=2)
+        ttk.Button(formulario, text="Ver descripción", command=self.ver_detalle).pack(fill="x", pady=2)
         lista = ttk.Frame(cuerpo)
         lista.pack(side="left", fill="both", expand=True)
         barra = ttk.Frame(lista)
         barra.pack(fill="x", pady=(0, 8))
-        ttk.Label(barra, text="Buscar:").pack(side="left")
+        ttk.Label(barra, text="Buscar por título, descripción o encargado").pack(side="left")
         self.busqueda = tk.StringVar()
         self.busqueda.trace_add("write", lambda *_: self.actualizar())
         ttk.Entry(barra, textvariable=self.busqueda).pack(side="left", fill="x", expand=True, padx=8)
         self.solo_vencidas = tk.BooleanVar()
         ttk.Checkbutton(barra, text="Solo vencidas", variable=self.solo_vencidas, command=self.actualizar).pack(side="right")
-        columnas = ("id", "titulo", "prioridad", "fecha", "estado", "encargado")
+        columnas = ("id", "titulo", "prioridad", "fecha", "estado", "encargado", "proyecto")
         self.tabla = ttk.Treeview(lista, columns=columnas, show="headings", selectmode="browse")
-        for clave, titulo, ancho in (("id", "ID", 45), ("titulo", "Título", 220), ("prioridad", "Prioridad", 85), ("fecha", "Fecha límite", 100), ("estado", "Estado", 105), ("encargado", "Encargado", 110)):
+        for clave, titulo, ancho in (("id", "ID", 45), ("titulo", "Título", 140), ("prioridad", "Prioridad", 70), ("fecha", "Fecha límite", 88), ("estado", "Estado", 88), ("encargado", "Encargado", 94), ("proyecto", "Proyecto", 116)):
             self.tabla.heading(clave, text=titulo)
-            self.tabla.column(clave, width=ancho, minwidth=45, stretch=clave == "titulo")
+            self.tabla.column(clave, width=ancho, minwidth=45, stretch=clave in ("titulo", "proyecto"))
         scroll = ttk.Scrollbar(lista, orient="vertical", command=self.tabla.yview)
-        self.tabla.configure(yscrollcommand=scroll.set)
+        horizontal = ttk.Scrollbar(lista, orient="horizontal", command=self.tabla.xview)
+        self.tabla.configure(yscrollcommand=scroll.set, xscrollcommand=horizontal.set)
         scroll.pack(side="right", fill="y")
+        horizontal.pack(side="bottom", fill="x")
         self.tabla.pack(fill="both", expand=True)
         self.tabla.bind("<<TreeviewSelect>>", self.cargar)
         self.tabla.bind("<Double-1>", self.abrir_fila)
         ttk.Label(marco, text="Selecciona una tarea para editar sus datos o cambiar su estado.").pack(anchor="w", pady=(10, 0))
+
+    def construir_proyectos(self, panel):
+        formulario = ttk.Frame(panel)
+        formulario.pack(fill="x", pady=(0, 12))
+        ttk.Label(formulario, text="Nombre del proyecto").pack(side="left")
+        ttk.Button(formulario, text="Crear proyecto", command=self.crear_proyecto).pack(side="right")
+        self.nombre_proyecto = ttk.Entry(formulario)
+        self.nombre_proyecto.pack(side="left", fill="x", expand=True, padx=8)
+        self.nombre_proyecto.bind("<Return>", lambda _evento: self.crear_proyecto())
+        tabla = ttk.Frame(panel)
+        tabla.pack(fill="both", expand=True)
+        self.tabla_proyectos = ttk.Treeview(tabla, columns=("nombre",), show="headings")
+        self.tabla_proyectos.heading("nombre", text="Proyectos creados")
+        barra = ttk.Scrollbar(tabla, orient="vertical", command=self.tabla_proyectos.yview)
+        self.tabla_proyectos.configure(yscrollcommand=barra.set)
+        barra.pack(side="right", fill="y")
+        self.tabla_proyectos.pack(fill="both", expand=True)
+
+    def crear_proyecto(self):
+        seleccionado = self.proyecto.current()
+        proyecto_actual = self.ids_proyectos[max(seleccionado, 0)]
+        try:
+            proyecto_id = self.gestor.crear_proyecto(self.nombre_proyecto.get())
+        except ValueError as error:
+            messagebox.showerror("Proyecto", str(error), parent=self)
+            return
+        self.nombre_proyecto.delete(0, "end")
+        self.actualizar_proyectos(proyecto_actual)
+        self.tabla_proyectos.selection_set(str(proyecto_id))
+        self.tabla_proyectos.see(str(proyecto_id))
+
+    def actualizar_proyectos(self, seleccionado=None):
+        self.proyectos = dict(self.gestor.listar_proyectos())
+        self.ids_proyectos = [None, *self.proyectos]
+        opcion_vacia = "Sin proyecto"
+        while opcion_vacia in self.proyectos.values():
+            opcion_vacia = f"({opcion_vacia})"
+        self.proyecto.configure(values=(opcion_vacia, *self.proyectos.values()))
+        self.proyecto.current(self.ids_proyectos.index(seleccionado))
+        self.tabla_proyectos.delete(*self.tabla_proyectos.get_children())
+        for proyecto_id, nombre in self.proyectos.items():
+            self.tabla_proyectos.insert("", "end", iid=str(proyecto_id), values=(nombre,))
 
     def elegir_fecha(self):
         campo = self.campos["fecha"]
@@ -151,10 +204,14 @@ class Aplicacion(tk.Tk):
         mes.focus_set()
 
     def actualizar(self):
-        self.registros = {fila[0]: fila for fila in self.gestor.listar(self.busqueda.get(), self.solo_vencidas.get())}
+        filas = self.gestor.listar(self.busqueda.get(), self.solo_vencidas.get(), incluir_proyecto=True)
+        self.registros = {fila[0]: fila for fila in filas}
         self.tabla.delete(*self.tabla.get_children())
-        for id_, titulo, descripcion, prioridad, fecha, estado, encargado in self.registros.values():
-            self.tabla.insert("", "end", iid=str(id_), values=(id_, titulo, prioridad, fecha, estado, encargado or "Sin asignar"))
+        for id_, titulo, _, prioridad, fecha, estado, encargado, proyecto_id in filas:
+            self.tabla.insert("", "end", iid=str(id_), values=(
+                id_, titulo, prioridad, fecha, estado, encargado or "Sin asignar",
+                self.proyectos.get(proyecto_id, "Sin proyecto"),
+            ))
 
     def abrir_fila(self, evento):
         fila = self.tabla.identify_row(evento.y)
@@ -167,7 +224,7 @@ class Aplicacion(tk.Tk):
         if not seleccion:
             messagebox.showinfo("Detalle de tarea", "Selecciona una tarea en la lista.", parent=self)
             return
-        numero, titulo, descripcion, prioridad, fecha, estado, encargado = self.registros[int(seleccion[0])]
+        numero, titulo, descripcion, prioridad, fecha, estado, encargado, proyecto_id = self.registros[int(seleccion[0])]
         ventana = tk.Toplevel(self)
         ventana.title(f"Detalle de la tarea {numero}")
         ventana.transient(self)
@@ -177,6 +234,8 @@ class Aplicacion(tk.Tk):
         ttk.Label(marco, text=titulo, font=("Arial", 15, "bold"), wraplength=485).pack(anchor="w")
         ttk.Label(marco, text=f"{estado}   ·   Prioridad {prioridad}   ·   Fecha límite {fecha or 'sin registrar'}").pack(anchor="w", pady=8)
         ttk.Label(marco, text=f"Encargado: {encargado or 'Sin asignar'}", wraplength=485).pack(anchor="w")
+        proyecto = self.proyectos.get(proyecto_id, "Sin proyecto")
+        ttk.Label(marco, text=f"Proyecto: {proyecto}", wraplength=485).pack(anchor="w")
         ttk.Label(marco, text="Descripción").pack(anchor="w")
         ttk.Button(marco, text="Cerrar", command=ventana.destroy).pack(side="bottom", anchor="e", pady=(8, 0))
         texto = ScrolledText(marco, wrap="word", height=6, font="TkDefaultFont")
@@ -193,6 +252,7 @@ class Aplicacion(tk.Tk):
         if not fila:
             return
         self.encargado.set(fila[6])
+        self.proyecto.current(self.ids_proyectos.index(fila[7]) if fila[7] in self.proyectos else 0)
         self.seleccion = fila[0]
         for clave, valor in zip(("titulo", "descripcion", "prioridad", "fecha", "estado"), fila[1:]):
             campo = self.campos[clave]
@@ -210,6 +270,7 @@ class Aplicacion(tk.Tk):
 
     def limpiar(self):
         self.encargado.set("")
+        self.proyecto.current(0)
         self.seleccion = None
         for clave, campo in self.campos.items():
             if isinstance(campo, ttk.Combobox):
@@ -219,8 +280,11 @@ class Aplicacion(tk.Tk):
         self.tabla.selection_remove(self.tabla.selection())
 
     def guardar(self):
+        indice_proyecto = max(0, self.proyecto.current())
+        datos = [self.campos[clave].get() for clave in ("titulo", "descripcion", "prioridad", "fecha", "estado")]
         try:
-            tarea_id = self.gestor.guardar(*(self.campos[k].get() for k in ("titulo", "descripcion", "prioridad", "fecha", "estado")), tarea_id=self.seleccion, encargado=self.encargado.get())
+            tarea_id = self.gestor.guardar(*datos, tarea_id=self.seleccion, encargado=self.encargado.get(),
+                                          proyecto_id=self.ids_proyectos[indice_proyecto])
         except ValueError as error:
             messagebox.showerror("Datos incorrectos", str(error))
             return
