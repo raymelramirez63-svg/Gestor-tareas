@@ -25,7 +25,11 @@ Al seleccionar un proyecto, aparecen sus tareas en el panel de la derecha, inclu
 
 **Buscar** encuentra coincidencias por título, descripción o encargado. Para completar una tarea, selecciónala, cambia **Estado** a **Completada** y pulsa **Guardar tarea**.
 
-Selecciona una tarea y pulsa **Ver descripción**, o haz doble clic en su fila, para leer la descripción completa. Activa **Solo vencidas** para ver las tareas pendientes o en progreso con fecha anterior a hoy. Puedes combinarlo con la búsqueda.
+Selecciona una tarea y pulsa **Ver descripción**, o haz doble clic en su fila, para leer la descripción completa. En **Tareas** y **Proyectos** puedes ordenar por vencimiento o título y combinar filtros de fecha, estado y prioridad. **Sin vencidas** oculta las tareas atrasadas sin completar. Para ver solo pendientes y en progreso, puedes marcar **Ocultar completadas**.
+
+En **Calendario**, navega por mes y selecciona un día para consultar todos sus vencimientos. El selector permite ver todos los proyectos o uno en particular. Haz doble clic en una tarea del día para abrir su detalle.
+
+En **Proyectos**, selecciona un proyecto y pulsa **Eliminar proyecto**. Puedes dejar las tareas sin proyecto, moverlas juntas a otro proyecto o eliminarlas definitivamente con el proyecto. El borrado de sus tareas solicita una confirmación adicional.
 
 ## Pruebas automatizadas
 
@@ -39,6 +43,7 @@ Las pruebas usan bases temporales y cubren creación, persistencia, edición, ca
 
 - `app.py`: interfaz gráfica.
 - `almacen.py`: reglas y almacenamiento SQLite.
+- `vistas.py`: filtros, calendario mensual y diálogo para eliminar proyectos.
 - `test_almacen.py`: pruebas automatizadas.
 
 No subas `tareas.db` al repositorio si contiene datos personales. Las tareas son locales: no se sincronizan entre equipos y el sistema no incluye usuarios ni notificaciones.

@@ -6,6 +6,7 @@ from tkinter import ttk, messagebox, simpledialog
 from tkinter.scrolledtext import ScrolledText
 from pathlib import Path
 from almacen import GestorTareas, ESTADOS, PRIORIDADES
+from vistas import CalendarioTareas, EliminarProyecto, FiltrosTareas, MESES
 
 
 class Aplicacion(tk.Tk):
@@ -34,6 +35,8 @@ class Aplicacion(tk.Tk):
         proyectos = ttk.Frame(self.pestanas, padding=16)
         self.pestanas.add(proyectos, text="Proyectos")
         self.construir_proyectos(proyectos)
+        self.calendario = CalendarioTareas(self.pestanas, self.gestor, self.mostrar_detalle)
+        self.pestanas.add(self.calendario, text="Calendario")
         formulario = ttk.LabelFrame(cuerpo, text="Datos de la tarea", padding=8)
         formulario.pack(side="left", fill="y", padx=(0, 12))
         self.campos = {}
@@ -71,8 +74,8 @@ class Aplicacion(tk.Tk):
         self.busqueda = tk.StringVar()
         self.busqueda.trace_add("write", lambda *_: self.actualizar())
         ttk.Entry(barra, textvariable=self.busqueda).pack(side="left", fill="x", expand=True, padx=8)
-        self.solo_vencidas = tk.BooleanVar()
-        ttk.Checkbutton(barra, text="Solo vencidas", variable=self.solo_vencidas, command=self.actualizar).pack(side="right")
+        self.filtros_tareas = FiltrosTareas(lista, self.actualizar)
+        self.filtros_tareas.pack(fill="x", pady=(0, 8))
         columnas = ("id", "titulo", "prioridad", "fecha", "estado", "encargado", "proyecto")
         self.tabla = ttk.Treeview(lista, columns=columnas, show="headings", selectmode="browse")
         for clave, titulo, ancho in (("id", "ID", 45), ("titulo", "Título", 140), ("prioridad", "Prioridad", 70), ("fecha", "Fecha límite", 88), ("estado", "Estado", 88), ("encargado", "Encargado", 94), ("proyecto", "Proyecto", 116)):
@@ -99,7 +102,10 @@ class Aplicacion(tk.Tk):
         tabla = ttk.Frame(panel, width=260)
         tabla.pack(side="left", fill="y", padx=(0, 12))
         tabla.pack_propagate(False)
-        self.tabla_proyectos = ttk.Treeview(tabla, columns=("nombre",), show="headings")
+        ttk.Button(tabla, text="Eliminar proyecto", command=self.eliminar_proyecto).pack(
+            side="bottom", anchor="w", pady=(8, 0),
+        )
+        self.tabla_proyectos = ttk.Treeview(tabla, columns=("nombre",), show="headings", selectmode="browse")
         self.tabla_proyectos.heading("nombre", text="Proyectos creados")
         self.tabla_proyectos.bind("<<TreeviewSelect>>", self.cargar_tareas_proyecto)
         barra = ttk.Scrollbar(tabla, orient="vertical", command=self.tabla_proyectos.yview)
@@ -110,6 +116,8 @@ class Aplicacion(tk.Tk):
         tareas.pack(side="left", fill="both", expand=True)
         self.resumen_proyecto = tk.StringVar(value="Selecciona un proyecto.")
         ttk.Label(tareas, textvariable=self.resumen_proyecto, wraplength=420).pack(anchor="w", pady=(0, 8))
+        self.filtros_proyecto = FiltrosTareas(tareas, self.cargar_tareas_proyecto)
+        self.filtros_proyecto.pack(fill="x", pady=(0, 8))
         ttk.Button(tareas, text="Editar tarea", command=self.editar_tarea_del_proyecto).pack(side="bottom", anchor="e", pady=(8, 0))
         columnas = (("titulo", "Título", 170), ("estado", "Estado", 90), ("encargado", "Encargado", 100),
                     ("fecha", "Fecha límite", 90))
@@ -133,7 +141,7 @@ class Aplicacion(tk.Tk):
             self.resumen_proyecto.set("Selecciona un proyecto.")
             return
         proyecto_id = int(seleccion[0])
-        filas = self.gestor.listar(proyecto_id=proyecto_id, incluir_proyecto=True)
+        filas = self.gestor.listar(proyecto_id=proyecto_id, incluir_proyecto=True, **self.filtros_proyecto.opciones())
         self.tareas_proyecto = {str(fila[0]): fila for fila in filas}
         nombre = self.proyectos[proyecto_id]
         total = len(filas)
@@ -155,7 +163,7 @@ class Aplicacion(tk.Tk):
             return
         fila = seleccion[0]
         if not self.tabla.exists(fila):
-            self.solo_vencidas.set(False)
+            self.filtros_tareas.limpiar()
             self.busqueda.set("")
         self.pestanas.select(0)
         self.tabla.selection_set(fila)
@@ -186,6 +194,37 @@ class Aplicacion(tk.Tk):
         self.tabla_proyectos.delete(*self.tabla_proyectos.get_children())
         for proyecto_id, nombre in self.proyectos.items():
             self.tabla_proyectos.insert("", "end", iid=str(proyecto_id), values=(nombre,))
+        self.calendario.actualizar_proyectos(self.proyectos)
+
+    def eliminar_proyecto(self):
+        seleccion = self.tabla_proyectos.selection()
+        if not seleccion:
+            messagebox.showinfo("Eliminar proyecto", "Selecciona el proyecto que quieres eliminar.", parent=self)
+            return
+        proyecto_id = int(seleccion[0])
+        tareas = self.gestor.listar(proyecto_id=proyecto_id)
+        destinos = {id_: nombre for id_, nombre in self.proyectos.items() if id_ != proyecto_id}
+        dialogo = EliminarProyecto(self, self.proyectos[proyecto_id], len(tareas), destinos)
+        if dialogo.result is None:
+            return
+        borrar_tareas, destino = dialogo.result
+        try:
+            self.gestor.eliminar_proyecto(proyecto_id, borrar_tareas=borrar_tareas, destino=destino,
+                                          cantidad_esperada=len(tareas))
+        except ValueError as error:
+            messagebox.showerror("Eliminar proyecto", str(error), parent=self)
+            return
+        proyecto_formulario = self.ids_proyectos[max(self.proyecto.current(), 0)]
+        if borrar_tareas and any(tarea[0] == self.seleccion for tarea in tareas):
+            self.limpiar()
+            proyecto_formulario = None
+        if proyecto_formulario == proyecto_id:
+            proyecto_formulario = destino
+        self.actualizar_proyectos(proyecto_formulario)
+        if destino is not None:
+            self.tabla_proyectos.selection_set(str(destino))
+        self.actualizar()
+        self.cargar_tareas_proyecto()
 
     def elegir_fecha(self):
         campo = self.campos["fecha"]
@@ -193,15 +232,13 @@ class Aplicacion(tk.Tk):
             inicial = date.fromisoformat(campo.get().strip())
         except ValueError:
             inicial = date.today()
-        meses = ("Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio",
-                 "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre")
         ventana = tk.Toplevel(self)
         ventana.title("Elegir fecha límite")
         ventana.transient(self)
         ventana.resizable(False, False)
         marco = ttk.Frame(ventana, padding=8)
         marco.pack()
-        mes = ttk.Combobox(marco, values=meses, width=11, state="readonly")
+        mes = ttk.Combobox(marco, values=MESES, width=11, state="readonly")
         mes.current(inicial.month - 1)
         mes.grid(row=0, column=1, columnspan=3)
         anio = tk.StringVar(value=str(inicial.year))
@@ -261,7 +298,7 @@ class Aplicacion(tk.Tk):
         mes.focus_set()
 
     def actualizar(self):
-        filas = self.gestor.listar(self.busqueda.get(), self.solo_vencidas.get(), incluir_proyecto=True)
+        filas = self.gestor.listar(self.busqueda.get(), incluir_proyecto=True, **self.filtros_tareas.opciones())
         self.registros = {fila[0]: fila for fila in filas}
         self.tabla.delete(*self.tabla.get_children())
         for id_, titulo, _, prioridad, fecha, estado, encargado, proyecto_id in filas:
@@ -351,6 +388,7 @@ class Aplicacion(tk.Tk):
         self.limpiar()
         self.actualizar()
         self.cargar_tareas_proyecto()
+        self.calendario.actualizar()
         if tarea_id not in self.registros:
             messagebox.showinfo("Tarea guardada", "La tarea se guardó. Los filtros actuales la ocultan.", parent=self)
 
@@ -363,6 +401,7 @@ class Aplicacion(tk.Tk):
             self.limpiar()
             self.actualizar()
             self.cargar_tareas_proyecto()
+            self.calendario.actualizar()
 
     def salir(self):
         self.gestor.cerrar()

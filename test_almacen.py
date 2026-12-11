@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import date, timedelta
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +15,57 @@ class PruebasGestor(unittest.TestCase):
     def tearDown(self):
         self.gestor.cerrar()
         self.directorio.cleanup()
+
+    def test_orden_y_filtros_combinados(self):
+        hoy = date.today()
+        ayer = (hoy - timedelta(days=1)).isoformat()
+        manana = (hoy + timedelta(days=1)).isoformat()
+        proyecto = self.gestor.crear_proyecto("Pruebas")
+        otra = self.gestor.crear_proyecto("Otro")
+        vencida = self.gestor.guardar("zeta", "", "Alta", ayer, "Pendiente", proyecto_id=proyecto)
+        al_dia = self.gestor.guardar("Beta", "", "Alta", hoy.isoformat(), "En progreso", proyecto_id=proyecto)
+        futura = self.gestor.guardar("alfa", "", "Media", manana, "Pendiente", proyecto_id=proyecto)
+        completa = self.gestor.guardar("Archivo", "", "Alta", ayer, "Completada", proyecto_id=proyecto)
+        self.gestor.guardar("Fuera", "", "Alta", hoy.isoformat(), "Pendiente", proyecto_id=otra)
+        ids = lambda **filtros: [fila[0] for fila in self.gestor.listar(proyecto_id=proyecto, **filtros)]
+        self.assertEqual(ids(orden="Vencimiento más próximo"), [completa, vencida, al_dia, futura])
+        self.assertEqual(ids(orden="Vencimiento más lejano"), [futura, al_dia, completa, vencida])
+        self.assertEqual(ids(orden="Título A–Z"), [futura, completa, al_dia, vencida])
+        self.assertEqual(ids(orden="Título Z–A"), [vencida, al_dia, completa, futura])
+        self.assertEqual(ids(ocultar_vencidas=True, ocultar_completadas=True, prioridad="Alta"), [al_dia])
+        self.assertEqual(ids(solo_vencidas=True), [vencida])
+        self.assertEqual(ids(desde=hoy.isoformat(), hasta=manana, estado="Pendiente"), [futura])
+        self.assertEqual(ids(hasta=hoy.isoformat(), estado="Completada"), [completa])
+
+    def test_eliminar_proyecto_en_tres_modos_y_rechazar_operaciones_invalidas(self):
+        conservar = self.gestor.crear_proyecto("Conservar")
+        mover = self.gestor.crear_proyecto("Mover")
+        borrar = self.gestor.crear_proyecto("Borrar")
+        destino = self.gestor.crear_proyecto("Destino")
+        datos = ("Tarea", "Detalle", "Alta", "2026-12-10", "Pendiente")
+        primera = self.gestor.guardar(*datos, proyecto_id=conservar)
+        segunda = self.gestor.guardar(*datos, proyecto_id=mover)
+        tercera = self.gestor.guardar(*datos, proyecto_id=borrar)
+        cuarta = self.gestor.guardar(*datos, proyecto_id=destino)
+        with self.assertRaises(ValueError):
+            self.gestor.eliminar_proyecto(mover, destino=999)
+        with self.assertRaises(ValueError):
+            self.gestor.eliminar_proyecto(mover, destino=mover)
+        with self.assertRaises(ValueError):
+            self.gestor.eliminar_proyecto(borrar, borrar_tareas=True, cantidad_esperada=0)
+        self.assertEqual(len(self.gestor.listar_proyectos()), 4)
+        self.assertEqual(len(self.gestor.listar()), 4)
+        self.gestor.eliminar_proyecto(conservar)
+        self.gestor.eliminar_proyecto(mover, destino=destino)
+        self.gestor.eliminar_proyecto(borrar, borrar_tareas=True, cantidad_esperada=1)
+        self.gestor.cerrar()
+        self.gestor = GestorTareas(self.ruta)
+        self.assertEqual(self.gestor.listar_proyectos(), [(destino, "Destino")])
+        filas = {fila[0]: fila for fila in self.gestor.listar(incluir_proyecto=True)}
+        self.assertIsNone(filas[primera][-1])
+        self.assertEqual(filas[segunda], (segunda, *datos, "", destino))
+        self.assertNotIn(tercera, filas)
+        self.assertEqual(filas[cuarta][-1], destino)
 
     def test_crear_y_persistir(self):
         self.gestor.guardar("Estudiar", "Unidad 1", "Alta", "2026-12-10", "Pendiente")

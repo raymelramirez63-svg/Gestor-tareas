@@ -5,6 +5,13 @@ from datetime import date
 ESTADOS = ("Pendiente", "En progreso", "Completada")
 PRIORIDADES = ("Baja", "Media", "Alta")
 CONSERVAR_PROYECTO = object()
+ORDENES = {
+    "Más recientes": "id DESC",
+    "Vencimiento más próximo": "fecha_limite = '', fecha_limite, id DESC",
+    "Vencimiento más lejano": "fecha_limite = '', fecha_limite DESC, id DESC",
+    "Título A–Z": "plegar(titulo), id DESC",
+    "Título Z–A": "plegar(titulo) DESC, id DESC",
+}
 
 
 class GestorTareas:
@@ -43,6 +50,28 @@ class GestorTareas:
 
     def listar_proyectos(self):
         return self.conexion.execute("SELECT id, nombre FROM proyectos ORDER BY clave").fetchall()
+
+    def eliminar_proyecto(self, proyecto_id, *, borrar_tareas=False, destino=None, cantidad_esperada=None):
+        if destino == proyecto_id or (borrar_tareas and destino is not None):
+            raise ValueError("Elige un destino diferente del proyecto que vas a eliminar.")
+        with self.conexion:
+            self.conexion.execute("BEGIN IMMEDIATE")
+            if not self.conexion.execute("SELECT 1 FROM proyectos WHERE id=?", (proyecto_id,)).fetchone():
+                raise ValueError("El proyecto ya no existe.")
+            if destino is not None and not self.conexion.execute(
+                "SELECT 1 FROM proyectos WHERE id=?", (destino,),
+            ).fetchone():
+                raise ValueError("El proyecto de destino ya no existe.")
+            if borrar_tareas:
+                cantidad = self.conexion.execute(
+                    "SELECT COUNT(*) FROM tareas WHERE proyecto_id=?", (proyecto_id,),
+                ).fetchone()[0]
+                if cantidad_esperada is not None and cantidad != cantidad_esperada:
+                    raise ValueError("La cantidad de tareas cambió. Revisa el proyecto antes de borrarlo.")
+                self.conexion.execute("DELETE FROM tareas WHERE proyecto_id=?", (proyecto_id,))
+            else:
+                self.conexion.execute("UPDATE tareas SET proyecto_id=? WHERE proyecto_id=?", (destino, proyecto_id))
+            self.conexion.execute("DELETE FROM proyectos WHERE id=?", (proyecto_id,))
 
     def guardar(self, titulo, descripcion, prioridad, fecha_limite, estado, tarea_id=None, *,
                 encargado=None, proyecto_id=CONSERVAR_PROYECTO):
@@ -90,7 +119,9 @@ class GestorTareas:
             raise
         return resultado
 
-    def listar(self, busqueda="", solo_vencidas=False, *, incluir_proyecto=False, proyecto_id=None):
+    def listar(self, busqueda="", solo_vencidas=False, *, incluir_proyecto=False, proyecto_id=None,
+               orden="Más recientes", estado=None, prioridad=None, ocultar_vencidas=False,
+               ocultar_completadas=False, desde=None, hasta=None):
         texto = busqueda.strip().casefold()
         columnas = "id, titulo, descripcion, prioridad, fecha_limite, estado, encargado"
         if incluir_proyecto:
@@ -101,8 +132,16 @@ class GestorTareas:
                        OR instr(plegar(encargado), ?))
                   AND (NOT ? OR (fecha_limite <> '' AND fecha_limite < ? AND estado <> 'Completada'))
                   AND (? IS NULL OR proyecto_id = ?)
-                ORDER BY id DESC""",
-            (texto, texto, texto, texto, solo_vencidas, date.today().isoformat(), proyecto_id, proyecto_id),
+                  AND (? IS NULL OR estado = ?)
+                  AND (? IS NULL OR prioridad = ?)
+                  AND (NOT ? OR fecha_limite = '' OR fecha_limite >= ? OR estado = 'Completada')
+                  AND (NOT ? OR estado <> 'Completada')
+                  AND (? IS NULL OR fecha_limite >= ?)
+                  AND (? IS NULL OR (fecha_limite <> '' AND fecha_limite <= ?))
+                ORDER BY {ORDENES[orden]}""",
+            (texto, texto, texto, texto, solo_vencidas, date.today().isoformat(), proyecto_id, proyecto_id,
+             estado, estado, prioridad, prioridad, ocultar_vencidas, date.today().isoformat(),
+             ocultar_completadas, desde, desde, hasta, hasta),
         ).fetchall()
 
     def eliminar(self, tarea_id):
