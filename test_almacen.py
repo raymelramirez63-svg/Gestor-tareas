@@ -77,8 +77,12 @@ class PruebasGestor(unittest.TestCase):
         self.gestor = GestorTareas(ruta_antigua)
         self.assertEqual(self.gestor.listar_proyectos(), [(proyecto, "Álgebra")])
         self.assertEqual(self.gestor.listar(incluir_proyecto=True), [(7, *datos, "Ana", proyecto)])
+        otro = self.gestor.crear_proyecto("Física")
+        self.gestor.guardar("Entrega de Física", "", "Alta", "2026-12-10", "Pendiente", proyecto_id=otro)
+        self.assertEqual([fila[0] for fila in self.gestor.listar(proyecto_id=proyecto)], [7])
         self.gestor.guardar(*datos, 7, proyecto_id=None)
-        self.assertIsNone(self.gestor.listar(incluir_proyecto=True)[0][-1])
+        self.assertEqual(self.gestor.listar(proyecto_id=proyecto), [])
+        self.assertIsNone(self.gestor.listar("revisada", incluir_proyecto=True)[0][-1])
 
     def test_eliminar(self):
         id_ = self.gestor.guardar("Temporal", "", "Baja", "2026-12-10", "Pendiente")

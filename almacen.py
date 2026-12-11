@@ -90,7 +90,7 @@ class GestorTareas:
             raise
         return resultado
 
-    def listar(self, busqueda="", solo_vencidas=False, *, incluir_proyecto=False):
+    def listar(self, busqueda="", solo_vencidas=False, *, incluir_proyecto=False, proyecto_id=None):
         texto = busqueda.strip().casefold()
         columnas = "id, titulo, descripcion, prioridad, fecha_limite, estado, encargado"
         if incluir_proyecto:
@@ -100,8 +100,9 @@ class GestorTareas:
                 WHERE (? = '' OR instr(plegar(titulo), ?) OR instr(plegar(descripcion), ?)
                        OR instr(plegar(encargado), ?))
                   AND (NOT ? OR (fecha_limite <> '' AND fecha_limite < ? AND estado <> 'Completada'))
+                  AND (? IS NULL OR proyecto_id = ?)
                 ORDER BY id DESC""",
-            (texto, texto, texto, texto, solo_vencidas, date.today().isoformat()),
+            (texto, texto, texto, texto, solo_vencidas, date.today().isoformat(), proyecto_id, proyecto_id),
         ).fetchall()
 
     def eliminar(self, tarea_id):

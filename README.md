@@ -21,6 +21,8 @@ Para indicar quién se ocupa de una tarea, pulsa **Asignar encargado**, escribe 
 
 En **Proyectos**, escribe un nombre y pulsa **Crear proyecto**. En **Tareas**, puedes elegir ese proyecto o dejar **Sin proyecto**. Para cambiar o quitar la asignación, selecciona la tarea y guarda la nueva opción. La lista y el detalle muestran el proyecto guardado.
 
+Al seleccionar un proyecto, aparecen sus tareas en el panel de la derecha, incluidas las completadas. Haz doble clic sobre una fila para abrir su descripción o usa **Editar tarea** para abrirla en el formulario.
+
 **Buscar** encuentra coincidencias por título, descripción o encargado. Para completar una tarea, selecciónala, cambia **Estado** a **Completada** y pulsa **Guardar tarea**.
 
 Selecciona una tarea y pulsa **Ver descripción**, o haz doble clic en su fila, para leer la descripción completa. Activa **Solo vencidas** para ver las tareas pendientes o en progreso con fecha anterior a hoy. Puedes combinarlo con la búsqueda.

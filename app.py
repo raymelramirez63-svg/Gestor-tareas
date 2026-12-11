@@ -27,12 +27,12 @@ class Aplicacion(tk.Tk):
         marco.pack(fill="both", expand=True)
         ttk.Label(marco, text="Gestor de tareas", font=("Arial", 20, "bold")).pack(anchor="w")
         ttk.Label(marco, text="Organiza tus pendientes y sigue su progreso.").pack(anchor="w", pady=(0, 12))
-        pestanas = ttk.Notebook(marco)
-        pestanas.pack(fill="both", expand=True)
-        cuerpo = ttk.Frame(pestanas, padding=8)
-        pestanas.add(cuerpo, text="Tareas")
-        proyectos = ttk.Frame(pestanas, padding=16)
-        pestanas.add(proyectos, text="Proyectos")
+        self.pestanas = ttk.Notebook(marco)
+        self.pestanas.pack(fill="both", expand=True)
+        cuerpo = ttk.Frame(self.pestanas, padding=8)
+        self.pestanas.add(cuerpo, text="Tareas")
+        proyectos = ttk.Frame(self.pestanas, padding=16)
+        self.pestanas.add(proyectos, text="Proyectos")
         self.construir_proyectos(proyectos)
         formulario = ttk.LabelFrame(cuerpo, text="Datos de la tarea", padding=8)
         formulario.pack(side="left", fill="y", padx=(0, 12))
@@ -96,14 +96,71 @@ class Aplicacion(tk.Tk):
         self.nombre_proyecto = ttk.Entry(formulario)
         self.nombre_proyecto.pack(side="left", fill="x", expand=True, padx=8)
         self.nombre_proyecto.bind("<Return>", lambda _evento: self.crear_proyecto())
-        tabla = ttk.Frame(panel)
-        tabla.pack(fill="both", expand=True)
+        tabla = ttk.Frame(panel, width=260)
+        tabla.pack(side="left", fill="y", padx=(0, 12))
+        tabla.pack_propagate(False)
         self.tabla_proyectos = ttk.Treeview(tabla, columns=("nombre",), show="headings")
         self.tabla_proyectos.heading("nombre", text="Proyectos creados")
+        self.tabla_proyectos.bind("<<TreeviewSelect>>", self.cargar_tareas_proyecto)
         barra = ttk.Scrollbar(tabla, orient="vertical", command=self.tabla_proyectos.yview)
         self.tabla_proyectos.configure(yscrollcommand=barra.set)
         barra.pack(side="right", fill="y")
         self.tabla_proyectos.pack(fill="both", expand=True)
+        tareas = ttk.LabelFrame(panel, text="Tareas del proyecto", padding=8)
+        tareas.pack(side="left", fill="both", expand=True)
+        self.resumen_proyecto = tk.StringVar(value="Selecciona un proyecto.")
+        ttk.Label(tareas, textvariable=self.resumen_proyecto, wraplength=420).pack(anchor="w", pady=(0, 8))
+        ttk.Button(tareas, text="Editar tarea", command=self.editar_tarea_del_proyecto).pack(side="bottom", anchor="e", pady=(8, 0))
+        columnas = (("titulo", "Título", 170), ("estado", "Estado", 90), ("encargado", "Encargado", 100),
+                    ("fecha", "Fecha límite", 90))
+        self.tabla_tareas_proyecto = ttk.Treeview(
+            tareas, columns=[clave for clave, _, _ in columnas], show="headings", selectmode="browse",
+        )
+        for clave, titulo, ancho in columnas:
+            self.tabla_tareas_proyecto.heading(clave, text=titulo)
+            self.tabla_tareas_proyecto.column(clave, width=ancho, stretch=clave == "titulo")
+        barra_tareas = ttk.Scrollbar(tareas, orient="vertical", command=self.tabla_tareas_proyecto.yview)
+        self.tabla_tareas_proyecto.configure(yscrollcommand=barra_tareas.set)
+        barra_tareas.pack(side="right", fill="y")
+        self.tabla_tareas_proyecto.pack(fill="both", expand=True)
+        self.tabla_tareas_proyecto.bind("<Double-1>", self.abrir_detalle_del_proyecto)
+
+    def cargar_tareas_proyecto(self, _evento=None):
+        seleccion = self.tabla_proyectos.selection()
+        self.tabla_tareas_proyecto.delete(*self.tabla_tareas_proyecto.get_children())
+        self.tareas_proyecto = {}
+        if not seleccion:
+            self.resumen_proyecto.set("Selecciona un proyecto.")
+            return
+        proyecto_id = int(seleccion[0])
+        filas = self.gestor.listar(proyecto_id=proyecto_id, incluir_proyecto=True)
+        self.tareas_proyecto = {str(fila[0]): fila for fila in filas}
+        nombre = self.proyectos[proyecto_id]
+        total = len(filas)
+        self.resumen_proyecto.set(f"{nombre} · {total} {'tarea' if total == 1 else 'tareas'}")
+        for id_, titulo, _, _, fecha, estado, encargado, _ in filas:
+            self.tabla_tareas_proyecto.insert("", "end", iid=str(id_), values=(
+                titulo, estado, encargado or "Sin asignar", fecha,
+            ))
+
+    def abrir_detalle_del_proyecto(self, evento):
+        fila = self.tabla_tareas_proyecto.identify_row(evento.y)
+        if fila:
+            self.mostrar_detalle(self.tareas_proyecto[fila])
+
+    def editar_tarea_del_proyecto(self):
+        seleccion = self.tabla_tareas_proyecto.selection()
+        if not seleccion:
+            messagebox.showinfo("Editar tarea", "Selecciona una tarea del proyecto.", parent=self)
+            return
+        fila = seleccion[0]
+        if not self.tabla.exists(fila):
+            self.solo_vencidas.set(False)
+            self.busqueda.set("")
+        self.pestanas.select(0)
+        self.tabla.selection_set(fila)
+        self.tabla.see(fila)
+        self.cargar(None)
 
     def crear_proyecto(self):
         seleccionado = self.proyecto.current()
@@ -224,7 +281,10 @@ class Aplicacion(tk.Tk):
         if not seleccion:
             messagebox.showinfo("Detalle de tarea", "Selecciona una tarea en la lista.", parent=self)
             return
-        numero, titulo, descripcion, prioridad, fecha, estado, encargado, proyecto_id = self.registros[int(seleccion[0])]
+        self.mostrar_detalle(self.registros[int(seleccion[0])])
+
+    def mostrar_detalle(self, fila):
+        numero, titulo, descripcion, prioridad, fecha, estado, encargado, proyecto_id = fila
         ventana = tk.Toplevel(self)
         ventana.title(f"Detalle de la tarea {numero}")
         ventana.transient(self)
@@ -290,6 +350,7 @@ class Aplicacion(tk.Tk):
             return
         self.limpiar()
         self.actualizar()
+        self.cargar_tareas_proyecto()
         if tarea_id not in self.registros:
             messagebox.showinfo("Tarea guardada", "La tarea se guardó. Los filtros actuales la ocultan.", parent=self)
 
@@ -301,6 +362,7 @@ class Aplicacion(tk.Tk):
             self.gestor.eliminar(self.seleccion)
             self.limpiar()
             self.actualizar()
+            self.cargar_tareas_proyecto()
 
     def salir(self):
         self.gestor.cerrar()
